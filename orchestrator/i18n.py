@@ -1,0 +1,98 @@
+STRINGS = {
+    "tr": {
+        "welcome": "=== orchestrator Kurulum Sihirbazi ===",
+        "disclaimer": (
+            "BILGILENDIRME: Tum API maliyetleri, saglayici kullanim sartlarina (ToS) uyum ve "
+            "onayinizla calistirilan dosya/terminal islemleri tamamen sizin sorumlulugunuzdadir.\n"
+            "Anahtarlariniz yalnizca yerel olarak ~/.config/orchestrator/secrets.json (chmod 600) icinde saklanir."
+        ),
+        "accept_disclaimer": "Kabul edip devam etmek istiyor musunuz? [E/h]: ",
+        "cancelled": "Kurulum iptal edildi.",
+        "step_providers": "\n[1/5] Saglayici ve API Anahtarlari",
+        "choose_provider": "Saglayici secin (numara veya cikis icin 'b'): ",
+        "custom_provider_id": "Ozel saglayici kisa adi (orn. local_llm): ",
+        "custom_base_url": "OpenAI-uyumlu Base URL (orn. http://127.0.0.1:11434/v1): ",
+        "enter_key": "API anahtari (Ollama icin bos birakabilirsiniz): ",
+        "enter_label": "Anahtar etiketi (varsayilan: main): ",
+        "fetching_models": "Guncel modeller canli cekiliyor...",
+        "models_ok": "{n} guncel model bulundu.",
+        "models_err": "Modeller cekilemedi ({err}). Yine de anahtar kaydedildi.",
+        "add_another_provider": "Baska bir saglayici veya yedek anahtar eklemek ister misiniz? [e/H]: ",
+        "need_one_provider": "Devam etmek icin en az bir saglayici eklemelisiniz.",
+        "step_roles": "\n[2/5] Takim Rolleri ve Butce Korumasi",
+        "select_role": "'{role}' rolu icin model secin (bos birakmak icin Enter): ",
+        "manual_model": "Listede yoksa model adini elle yazabilirsiniz: ",
+        "daily_budget": "Gunluk tahmini harcama siniri USD (varsayilan: 1.0): ",
+        "max_steps": "Gorev basina maksimum ajan turu (varsayilan: 5): ",
+        "step_perms": "\n[3/5] Moduler Yetki Sistemi (Varsayilan: Yalnizca Sohbet/Kod)",
+        "perm_file_read": "  - Dosya Okuma (Salt okunur) acilsin mi? [e/H]: ",
+        "perm_file_write": "  - Kontrollu Dosya Yazma (diff + onayli) acilsin mi? [e/H]: ",
+        "perm_shell_exec": "  - Terminal Komutu Calistirma (onayli, yikici komut engelli) acilsin mi? [e/H]: ",
+        "perm_github": "  - GitHub Entegrasyonu acilsin mi? [e/H]: ",
+        "gh_detected": "Sistemde 'gh' CLI bulundu. Mevcut gh oturumu kullanilsin mi? [E/h]: ",
+        "gh_pat": "GitHub Fine-Grained PAT girin (atlamak icin Enter): ",
+        "step_identity": "\n[4/5] Kimlik ve Hitap Ayarlari",
+        "ask_bot_name": "Orkestratorun adi ne olsun? (varsayilan: Orchestrator): ",
+        "ask_cmd_name": "Terminalde hangi komutla cagirilsin? (orn. jarvis, nova | varsayilan: orchestrator): ",
+        "invalid_cmd": "Gecersiz komut adi. Sadece harf, rakam, '-' veya '_' kullanin.",
+        "ask_user_title": "Size ne diye hitap etsin? (orn. Kaptan, Hocam | notr icin Enter): ",
+        "ask_tone": "Iletisim tonu [1: Kisa ve net, 2: Samimi, 3: Resmi] (varsayilan: 1): ",
+        "step_finish": "\n[5/5] Kurulum Tamamlaniyor",
+        "cmd_created": "Baslatma komutu olusturuldu: {path}",
+        "path_warn": "UYARI: {bin_dir} dizini $PATH icinde degil. Kabuk dosyaniza ekleyin:\n  export PATH=\"{bin_dir}:$PATH\"",
+        "setup_done": "\nHazir! Artik terminalde '{cmd}' yazarak baslatabilirsiniz. Sistem kontrolu icin: '{cmd} doctor'",
+        "doctor_title": "=== Sistem Teshisi (doctor) ===",
+        "not_configured": "Henuz kurulum yapilmamis. Baslatmak icin: {cmd} setup",
+    },
+    "en": {
+        "welcome": "=== orchestrator Setup Wizard ===",
+        "disclaimer": (
+            "NOTICE: All API costs, compliance with provider Terms of Service (ToS), and "
+            "approved file/terminal actions are solely your responsibility.\n"
+            "Your keys are stored locally only in ~/.config/orchestrator/secrets.json (chmod 600)."
+        ),
+        "accept_disclaimer": "Do you accept and wish to continue? [Y/n]: ",
+        "cancelled": "Setup cancelled.",
+        "step_providers": "\n[1/5] Providers and API Keys",
+        "choose_provider": "Select a provider (number or 'd' when done): ",
+        "custom_provider_id": "Custom provider short ID (e.g. local_llm): ",
+        "custom_base_url": "OpenAI-compatible Base URL (e.g. http://127.0.0.1:11434/v1): ",
+        "enter_key": "API key (leave blank for Ollama): ",
+        "enter_label": "Key label (default: main): ",
+        "fetching_models": "Fetching live models...",
+        "models_ok": "Found {n} live models.",
+        "models_err": "Could not fetch models ({err}). Key was still saved.",
+        "add_another_provider": "Add another provider or backup key? [y/N]: ",
+        "need_one_provider": "You must add at least one provider to continue.",
+        "step_roles": "\n[2/5] Team Roles and Budget Guard",
+        "select_role": "Select model for '{role}' role (Enter to skip): ",
+        "manual_model": "Or type a model ID manually: ",
+        "daily_budget": "Estimated daily spend limit in USD (default: 1.0): ",
+        "max_steps": "Max agent turns per task (default: 5): ",
+        "step_perms": "\n[3/5] Modular Permissions (Default: Chat/Code Only)",
+        "perm_file_read": "  - Enable File Read (read-only)? [y/N]: ",
+        "perm_file_write": "  - Enable Controlled File Write (diff + approval)? [y/N]: ",
+        "perm_shell_exec": "  - Enable Shell Execution (approval + destructive block)? [y/N]: ",
+        "perm_github": "  - Enable GitHub Integration? [y/N]: ",
+        "gh_detected": "'gh' CLI detected. Use existing gh session? [Y/n]: ",
+        "gh_pat": "Enter GitHub Fine-Grained PAT (Enter to skip): ",
+        "step_identity": "\n[4/5] Identity and Addressing",
+        "ask_bot_name": "Name of your orchestrator? (default: Orchestrator): ",
+        "ask_cmd_name": "Terminal command to launch it? (e.g. jarvis, nova | default: orchestrator): ",
+        "invalid_cmd": "Invalid command name. Use only letters, numbers, '-' or '_'.",
+        "ask_user_title": "How should it address you? (e.g. Alex, Captain | Enter for neutral): ",
+        "ask_tone": "Tone [1: Concise, 2: Friendly, 3: Formal] (default: 1): ",
+        "step_finish": "\n[5/5] Finishing Setup",
+        "cmd_created": "Launcher command created: {path}",
+        "path_warn": "WARNING: {bin_dir} is not in your $PATH. Add to your shell profile:\n  export PATH=\"{bin_dir}:$PATH\"",
+        "setup_done": "\nReady! Run '{cmd}' from anywhere. Check health with: '{cmd} doctor'",
+        "doctor_title": "=== System Diagnostics (doctor) ===",
+        "not_configured": "Not configured yet. Run: {cmd} setup",
+    },
+}
+
+
+def t(lang: str, key: str, **kwargs) -> str:
+    table = STRINGS.get(lang, STRINGS["en"])
+    text = table.get(key, STRINGS["en"].get(key, key))
+    return text.format(**kwargs) if kwargs else text
