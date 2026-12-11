@@ -1,3 +1,4 @@
+from .banner import render_startup_banner
 import sys
 from typing import Dict, List, Optional, Tuple
 
@@ -210,8 +211,7 @@ def run_chat_loop(resume_id: Optional[int] = None) -> None:
     active_prof = cfg.get("active_profile", "default")
     current_role = "commander"
 
-    print(f"\n=== {bot_name} (Oturum #{session_id} | Profil: {active_prof} | Rol: {current_role}) ===")
-    print(f"Hos geldin{title}! Komutlar icin '/help', cikis icin '/exit' yaz.\n")
+    render_startup_banner(cfg, store.today_spend_usd(), session_id)
 
     while True:
         try:
