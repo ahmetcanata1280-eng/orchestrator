@@ -25,9 +25,14 @@ def _build_system_prompt(cfg: Dict, role_name: str) -> str:
     proj_mem = read_project_memory()
     proj_block = f"\n\n[PROJE HAFIZASI - ORCHESTRATOR.md]\n{proj_mem}" if proj_mem else ""
 
+    perms = ", ".join(k for k, v in cfg.get("permissions", {}).items() if v)
+    perm_note = (
+        f" Aktif yetkiler: {perms}. "
+        "Dogrudan komut calistiramazsin ama kullanici /read, /write, /run, /gh veya /mission komutlariyla bu islemleri onayli yapabilir."
+    )
     return (
         f"Senin adin {bot}. Su anki gorev rolun: {role_name}. "
-        f"{address} {tone_desc}{proj_block}"
+        f"{address} {tone_desc}{perm_note}{proj_block}"
     ).strip()
 
 
@@ -217,7 +222,7 @@ def run_chat_loop(resume_id: Optional[int] = None) -> None:
 
         if not user_in:
             continue
-        if user_in in ("/exit", "/quit", "exit"):
+        if user_in.lower() in ("/exit", "/quit", "exit", "quit", "cik", "çık", "/cik", "/çık"):
             break
         if user_in == "/help":
             print(
