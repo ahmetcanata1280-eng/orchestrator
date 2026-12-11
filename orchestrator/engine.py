@@ -54,7 +54,7 @@ def call_with_fallback(
     limit = float(cfg.get("budget", {}).get("daily_limit_usd", 1.0))
     spent = store.today_spend_usd()
     if spent >= limit:
-        return None, f"Gunluk tahmini butce sinirina ulasildi (${spent:.4f} / ${limit:.2f})."
+        return None, f"Gunluk tahmini butce sinirina ulasildi (${spent:.4f} /${limit:.2f})."
 
     targets = _resolve_role_targets(cfg, role_name)
     if not targets:
@@ -108,22 +108,104 @@ def call_with_fallback(
     return None, f"Tum saglayici/anahtar denemeleri basarisiz: {last_err}"
 
 
+def run_oneshot(prompt: str, stdin_text: str = "", role_name: str = "commander") -> None:
+    cfg = load_config()
+    if not cfg.get("disclaimer_accepted"):
+        print("Henuz kurulum yapilmamis. Once 'setup' calistirin.")
+        return
+    secrets = load_secrets()
+    store = MemoryStore()
+
+    if stdin_text and prompt:
+        full_content = f"{prompt}\n\n---\n[STDIN]\n{stdin_text[:20000]}"
+    elif stdin_text:
+        full_content = stdin_text[:20000]
+    else:
+        full_content = prompt
+
+    _, err = call_with_fallback(
+        cfg,
+        secrets,
+        store,
+        role_name,
+        [{"role": "user", "content": full_content}],
+        print_stream=True,
+    )
+    if err:
+        print(f"Hata: {err}", file=sys.stderr)
+
+
+def run_mission(cfg: Dict, secrets: Dict, store: MemoryStore, session_id: int, goal: str) -> None:
+    max_steps = max(2, int(cfg.get("budget", {}).get("max_steps", 5)))
+    print(f"\n\033[33m=== MISSION BASLADI (Maks Tur: {max_steps}) ===\033[0m")
+
+    # 1. Komutan: Planlama
+    print("\n\033[36m[Adim 1 - Komutan: Planlama]\033[0m")
+    plan_prompt = (
+        f"Gorev: {goal}\n"
+        "Bu gorevi Isci (worker) ajanin eksiksiz uygulayabilecegi net, adim adim bir plana ve teknik talimata cevir."
+    )
+    plan, err = call_with_fallback(cfg, secrets, store, "commander", [{"role": "user", "content": plan_prompt}])
+    if err or not plan:
+        print(f"Mission durduruldu: {err}")
+        return
+
+    feedback = ""
+    last_work = ""
+    step = 2
+
+    while step <= max_steps:
+        # Isci: Uygulama
+        print(f"\n\033[32m[Adim {step} - Isci: Uygulama]\033[0m")
+        work_prompt = f"Asil Gorev: {goal}\n\nKomutan Plani:\n{plan}"
+        if feedback:
+            work_prompt += f"\n\nOnceki Ciktin:\n{last_work}\n\nKomutan Duzeltme Istegi:\n{feedback}"
+        work, err = call_with_fallback(cfg, secrets, store, "worker", [{"role": "user", "content": work_prompt}])
+        if err or not work:
+            print(f"Mission durduruldu: {err}")
+            return
+        last_work = work
+        step += 1
+
+        if step > max_steps:
+            break
+
+        # Komutan: Denetim
+        print(f"\n\033[36m[Adim {step} - Komutan: Denetim]\033[0m")
+        review_prompt = (
+            f"Asil Gorev: {goal}\n\nIscinin Urettigi Cikti:\n{last_work}\n\n"
+            "Bu ciktiyi denetle. Eger eksiksiz ve dogruysa cevabina [ONAYLANDI] etiketiyle basla ve kisa ozet gec. "
+            "Eksik veya hata varsa [REVIZE] etiketiyle baslayip sadece duzeltilmesi gerekenleri yaz."
+        )
+        review, err = call_with_fallback(cfg, secrets, store, "commander", [{"role": "user", "content": review_prompt}])
+        if err or not review:
+            print(f"Denetim hatasi: {err}")
+            break
+        step += 1
+
+        if "[ONAYLANDI]" in review.upper() or "[APPROVED]" in review.upper():
+            print("\n\033[33m=== MISSION TAMAMLANDI (Komutan Onayli) ===\033[0m")
+            break
+        feedback = review
+
+    store.add_message(session_id, "user", f"/mission {goal}")
+    store.add_message(session_id, "assistant", last_work)
+    print("\033[90m(Son isci ciktisi oturuma kaydedildi; diske yazmak icin '/write <dosya>' kullanabilirsiniz.)\033[0m\n")
+
+
 def run_chat_loop(resume_id: Optional[int] = None) -> None:
     cfg = load_config()
     secrets = load_secrets()
     store = MemoryStore()
 
-    if resume_id is not None:
-        session_id = resume_id
-    else:
-        session_id = store.create_session()
-
+    session_id = resume_id if resume_id is not None else store.create_session()
     ident = cfg.get("identity", {})
     bot_name = ident.get("name", "Orchestrator")
     title = f" {ident['user_title']}" if ident.get("user_title") else ""
+    active_prof = cfg.get("active_profile", "default")
     current_role = "commander"
 
-    print(f"\n=== {bot_name} (Oturum #{session_id} | Rol: {current_role}) ===")
+    print(f"\n=== {bot_name} (Oturum #{session_id} | Profil: {active_prof} | Rol: {current_role}) ===")
     print(f"Hos geldin{title}! Komutlar icin '/help', cikis icin '/exit' yaz.\n")
 
     while True:
@@ -139,6 +221,7 @@ def run_chat_loop(resume_id: Optional[int] = None) -> None:
             break
         if user_in == "/help":
             print(
+                "  /mission <gorev>                   : Komutan->Isci->Denetim otomatik gorev modu\n"
                 "  /role <commander|secretary|worker> : Aktif rolu degistir\n"
                 "  /read <dosya>                      : Dosyayi baglama ekle (file_read)\n"
                 "  /write <dosya>                     : Son AI cevabini diff+onay ile yaz (file_write)\n"
@@ -149,6 +232,11 @@ def run_chat_loop(resume_id: Optional[int] = None) -> None:
                 "  /exit                              : Cikis"
             )
             continue
+        if user_in.startswith("/mission "):
+            goal = user_in[9:].strip()
+            if goal:
+                run_mission(cfg, secrets, store, session_id, goal)
+            continue
         if user_in.startswith("/role "):
             r = user_in.split(" ", 1)[1].strip()
             if r in ("commander", "secretary", "worker", "fallback"):
@@ -156,7 +244,7 @@ def run_chat_loop(resume_id: Optional[int] = None) -> None:
                 print(f"Aktif rol: {current_role}")
             continue
         if user_in == "/budget":
-            print(f"Bugunku tahmini harcama: ${store.today_spend_usd():.5f} / ${cfg['budget']['daily_limit_usd']:.2f}")
+            print(f"Bugunku tahmini harcama: ${store.today_spend_usd():.5f} /${cfg['budget']['daily_limit_usd']:.2f}")
             continue
         if user_in.startswith("/read "):
             ok, content = read_file_safe(cfg, user_in[6:].strip())

@@ -4,6 +4,8 @@ import getpass
 import json
 import os
 import stat
+import subprocess
+import sys
 from pathlib import Path
 
 from . import __version__
@@ -15,14 +17,29 @@ from .config import (
     remove_provider_key,
     save_config,
 )
-from .engine import run_chat_loop
-from .env import detect_platform_info, get_bin_dir, get_config_path, get_secrets_path
+from .engine import run_chat_loop, run_oneshot
+from .env import detect_platform_info, get_bin_dir, get_secrets_path
 from .i18n import t
 from .memory import MemoryStore
 from .providers import PROVIDER_PRESETS, fetch_models
 from .wizard import run_wizard
 
 VALID_ROLES = ("commander", "secretary", "worker", "fallback")
+KNOWN_SUBCOMMANDS = {
+    "setup",
+    "doctor",
+    "resume",
+    "team",
+    "profile",
+    "reset",
+    "config",
+    "keys",
+    "export",
+    "import",
+    "update",
+    "-h",
+    "--help",
+}
 
 
 def cmd_doctor() -> None:
@@ -58,6 +75,7 @@ def cmd_doctor() -> None:
 
     perms = cfg.get("permissions", {})
     active_perms = [k for k, v in perms.items() if v]
+    print(f"  [OK] Aktif Profil      : {cfg.get('active_profile', 'default')}")
     print(f"  [OK] Aktif Yetkiler    : {', '.join(active_perms)}")
     print(f"  [OK] Gunluk Butce      : ${store.today_spend_usd():.5f} /${cfg['budget']['daily_limit_usd']:.2f}")
     ident = cfg.get("identity", {})
@@ -139,6 +157,56 @@ def cmd_team(args: argparse.Namespace) -> None:
         print("Takim sifirlandi. Yeni kurulum icin 'setup' veya 'team set' kullanabilirsiniz.")
 
 
+def cmd_profile(args: argparse.Namespace) -> None:
+    cfg = load_config()
+    profiles = cfg.setdefault("profiles", {})
+    active = cfg.get("active_profile", "default")
+
+    if args.action == "list":
+        print("=== Profiller / Profiles ===")
+        for name in profiles:
+            mark = "*" if name == active else " "
+            print(f"  {mark} {name}")
+    elif args.action == "create":
+        if not args.name:
+            print("Kullanim: profile create <ad>")
+            return
+        if args.name in profiles:
+            print(f"'{args.name}' profili zaten var.")
+            return
+        profiles[args.name] = {r: None for r in VALID_ROLES}
+        cfg["active_profile"] = args.name
+        save_config(cfg)
+        print(f"Profil olusturuldu ve aktif edildi: {args.name} (roller icin 'team set' kullanin)")
+    elif args.action == "use":
+        if not args.name or args.name not in profiles:
+            print(f"Profil bulunamadi. Mevcutlar: {', '.join(profiles.keys())}")
+            return
+        cfg["active_profile"] = args.name
+        save_config(cfg)
+        print(f"Aktif profil degistirildi: {args.name}")
+    elif args.action == "delete":
+        if not args.name or args.name == "default":
+            print("'default' profili silinemez.")
+            return
+        if args.name not in profiles:
+            print("Profil bulunamadi.")
+            return
+        del profiles[args.name]
+        if active == args.name:
+            cfg["active_profile"] = "default"
+        save_config(cfg)
+        print(f"Profil silindi: {args.name}")
+
+
+def cmd_update() -> None:
+    root = Path(__file__).resolve().parent.parent
+    print(f"Guncelleme kontrol ediliyor ({root})...")
+    res = subprocess.run(["git", "-C", str(root), "pull", "--ff-only"], capture_output=True, text=True)
+    out = (res.stdout + "\n" + res.stderr).strip()
+    print(out or "Tamamlandi.")
+
+
 def cmd_reset(wipe_all: bool) -> None:
     cfg = load_config()
     cmd_name = cfg.get("identity", {}).get("command", "orchestrator")
@@ -198,11 +266,32 @@ def cmd_import(path_str: str) -> None:
 
 
 def main() -> None:
+    raw_args = sys.argv[1:]
+    has_pipe = not sys.stdin.isatty()
+
+    # Tek satir soru veya pipe (stdin) modu
+    if has_pipe or (raw_args and raw_args[0] not in KNOWN_SUBCOMMANDS):
+        role = "commander"
+        parts = []
+        i = 0
+        while i < len(raw_args):
+            if raw_args[i] in ("-r", "--role") and i + 1 < len(raw_args):
+                role = raw_args[i + 1]
+                i += 2
+            else:
+                parts.append(raw_args[i])
+                i += 1
+        stdin_text = sys.stdin.read().strip() if has_pipe else ""
+        prompt = " ".join(parts).strip()
+        run_oneshot(prompt, stdin_text=stdin_text, role_name=role)
+        return
+
     parser = argparse.ArgumentParser(prog="orchestrator", description="Multi-provider modular AI orchestrator")
     sub = parser.add_subparsers(dest="command")
 
     sub.add_parser("setup", help="Kurulum sihirbazini calistir")
     sub.add_parser("doctor", help="Sistem ve baglanti teshisi")
+    sub.add_parser("update", help="Repodan son surumu cek (git pull)")
 
     p_res = sub.add_parser("resume", help="Onceki oturumdan devam et")
     p_res.add_argument("session_id", nargs="?", type=int, default=None)
@@ -211,6 +300,10 @@ def main() -> None:
     p_team.add_argument("action", choices=["list", "set", "remove", "reset"])
     p_team.add_argument("role", nargs="?")
     p_team.add_argument("target", nargs="?")
+
+    p_prof = sub.add_parser("profile", help="Takim profillerini yonet")
+    p_prof.add_argument("action", choices=["list", "create", "use", "delete"])
+    p_prof.add_argument("name", nargs="?")
 
     p_reset = sub.add_parser("reset", help="Ayarlari veya tum kurulumu sifirla")
     p_reset.add_argument("--all", action="store_true", help="API anahtarlari ve baslatma komutunu da sil")
@@ -235,8 +328,12 @@ def main() -> None:
         run_wizard()
     elif args.command == "doctor":
         cmd_doctor()
+    elif args.command == "update":
+        cmd_update()
     elif args.command == "team":
         cmd_team(args)
+    elif args.command == "profile":
+        cmd_profile(args)
     elif args.command == "reset":
         cmd_reset(args.all)
     elif args.command == "keys":
