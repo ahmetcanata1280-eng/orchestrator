@@ -1,4 +1,5 @@
 import argparse
+import copy
 import getpass
 import json
 import os
@@ -7,6 +8,7 @@ from pathlib import Path
 
 from . import __version__
 from .config import (
+    DEFAULT_CONFIG,
     add_provider_key,
     load_config,
     load_secrets,
@@ -14,11 +16,13 @@ from .config import (
     save_config,
 )
 from .engine import run_chat_loop
-from .env import detect_platform_info, get_secrets_path
+from .env import detect_platform_info, get_bin_dir, get_config_path, get_secrets_path
 from .i18n import t
 from .memory import MemoryStore
 from .providers import PROVIDER_PRESETS, fetch_models
 from .wizard import run_wizard
+
+VALID_ROLES = ("commander", "secretary", "worker", "fallback")
 
 
 def cmd_doctor() -> None:
@@ -55,7 +59,7 @@ def cmd_doctor() -> None:
     perms = cfg.get("permissions", {})
     active_perms = [k for k, v in perms.items() if v]
     print(f"  [OK] Aktif Yetkiler    : {', '.join(active_perms)}")
-    print(f"  [OK] Gunluk Butce      : ${store.today_spend_usd():.5f} / ${cfg['budget']['daily_limit_usd']:.2f}")
+    print(f"  [OK] Gunluk Butce      : ${store.today_spend_usd():.5f} /${cfg['budget']['daily_limit_usd']:.2f}")
     ident = cfg.get("identity", {})
     print(f"  [OK] Kimlik            : {ident.get('name')} | komut='{ident.get('command')}' | hitap='{ident.get('user_title') or '-'}'")
 
@@ -91,6 +95,74 @@ def cmd_keys(args: argparse.Namespace) -> None:
             return
         ok = remove_provider_key(args.provider, args.label)
         print("Silindi." if ok else "Bulunamadi.")
+
+
+def cmd_team(args: argparse.Namespace) -> None:
+    cfg = load_config()
+    prof_name = cfg.get("active_profile", "default")
+    profile = cfg.setdefault("profiles", {}).setdefault(prof_name, {})
+
+    if args.action == "list":
+        print(f"=== Takim / Team (Profil: {prof_name}) ===")
+        for role in VALID_ROLES:
+            item = profile.get(role)
+            if item and item.get("provider") and item.get("model"):
+                print(f"  - {role:10s}: [{item['provider']}] {item['model']}")
+            else:
+                print(f"  - {role:10s}: (atanmamis / unset)")
+    elif args.action == "set":
+        if not args.role or args.role not in VALID_ROLES or not args.target:
+            print("Kullanim: team set <commander|secretary|worker|fallback> <provider:model>")
+            return
+        if ":" not in args.target:
+            print("Hedef 'provider:model' formatinda olmali (orn. gemini:gemini-2.5-flash).")
+            return
+        pid, mid = args.target.split(":", 1)
+        profile[args.role] = {"provider": pid.strip(), "model": mid.strip()}
+        save_config(cfg)
+        print(f"Guncellendi: {args.role} -> [{pid.strip()}] {mid.strip()}")
+    elif args.action == "remove":
+        if not args.role or args.role not in VALID_ROLES:
+            print("Kullanim: team remove <commander|secretary|worker|fallback>")
+            return
+        profile[args.role] = None
+        save_config(cfg)
+        print(f"Rol temizlendi: {args.role}")
+    elif args.action == "reset":
+        ans = input(f"'{prof_name}' profilindeki tum takim rolleri silinsin mi? [e/H]: ").strip().lower()
+        if ans not in ("e", "evet", "y", "yes"):
+            print("Iptal edildi.")
+            return
+        for role in VALID_ROLES:
+            profile[role] = None
+        save_config(cfg)
+        print("Takim sifirlandi. Yeni kurulum icin 'setup' veya 'team set' kullanabilirsiniz.")
+
+
+def cmd_reset(wipe_all: bool) -> None:
+    cfg = load_config()
+    cmd_name = cfg.get("identity", {}).get("command", "orchestrator")
+    prompt = (
+        "DIKKAT: Tum ayarlar, takim, API anahtarlari (secrets.json) ve baslatma komutu silinecek. Emin misiniz? [e/H]: "
+        if wipe_all
+        else "Ayarlar ve takim sifirlanacak (API anahtarlari korunur). Emin misiniz? [e/H]: "
+    )
+    ans = input(prompt).strip().lower()
+    if ans not in ("e", "evet", "y", "yes"):
+        print("Iptal edildi.")
+        return
+
+    save_config(copy.deepcopy(DEFAULT_CONFIG))
+    if wipe_all:
+        sec = get_secrets_path()
+        if sec.exists():
+            sec.unlink()
+        launcher = get_bin_dir() / cmd_name
+        if launcher.exists():
+            launcher.unlink()
+        print("Tam sifirlama tamamlandi (ayarlar, anahtarlar ve baslatma komutu silindi).")
+    else:
+        print("Ayarlar ve takim sifirlandi. Yeniden kurmak icin 'setup' calistirin.")
 
 
 def cmd_config_permissions() -> None:
@@ -135,6 +207,14 @@ def main() -> None:
     p_res = sub.add_parser("resume", help="Onceki oturumdan devam et")
     p_res.add_argument("session_id", nargs="?", type=int, default=None)
 
+    p_team = sub.add_parser("team", help="Ajan takimini goruntule, duzenle veya sil")
+    p_team.add_argument("action", choices=["list", "set", "remove", "reset"])
+    p_team.add_argument("role", nargs="?")
+    p_team.add_argument("target", nargs="?")
+
+    p_reset = sub.add_parser("reset", help="Ayarlari veya tum kurulumu sifirla")
+    p_reset.add_argument("--all", action="store_true", help="API anahtarlari ve baslatma komutunu da sil")
+
     p_cfg = sub.add_parser("config", help="Ayarlari duzenle")
     p_cfg.add_argument("section", choices=["permissions"])
 
@@ -155,6 +235,10 @@ def main() -> None:
         run_wizard()
     elif args.command == "doctor":
         cmd_doctor()
+    elif args.command == "team":
+        cmd_team(args)
+    elif args.command == "reset":
+        cmd_reset(args.all)
     elif args.command == "keys":
         cmd_keys(args)
     elif args.command == "config" and args.section == "permissions":
